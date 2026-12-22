@@ -1,0 +1,80 @@
+{
+  "providers": [
+    {
+      "name": "gemini",
+      "type": "gemini",
+      "enabled": true,
+      "priority": 10,
+      "max_chars": 400000,
+      "api_keys_env": "GEMINI_API_KEYS",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "models": [
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite"
+      ],
+      "connect_timeout": 4,
+      "read_timeout": 25,
+      "max_output_tokens": 4096
+    },
+    {
+      "name": "agnes",
+      "type": "openai_compat",
+      "enabled": true,
+      "priority": 20,
+      "max_chars": 500000,
+      "api_keys_env": "AGNES_API_KEYS",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "models": [
+        "agnes-2.5-flash"
+      ],
+      "connect_timeout": 5,
+      "read_timeout": 30,
+      "max_output_tokens": 4096
+    },
+    {
+      "name": "openrouter",
+      "type": "openai_compat",
+      "enabled": true,
+      "priority": 30,
+      "max_chars": 200000,
+      "api_keys_env": "OPENROUTER_API_KEYS",
+      "base_url": "https://openrouter.ai/api/v1",
+      "models": [
+        "openrouter/free"
+      ],
+      "connect_timeout": 5,
+      "read_timeout": 30,
+      "max_output_tokens": 4096
+    },
+    {
+      "name": "groq",
+      "type": "openai_compat",
+      "enabled": true,
+      "priority": 40,
+      "max_chars": 24000,
+      "api_keys_env": "GROQ_API_KEYS",
+      "base_url": "https://api.groq.com/openai/v1",
+      "models": [
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b"
+      ],
+      "connect_timeout": 4,
+      "read_timeout": 20,
+      "max_output_tokens": 2048
+    },
+    {
+      "name": "omni_chaton",
+      "type": "omni_http",
+      "enabled": false,
+      "priority": 50,
+      "max_chars": 28000,
+      "url_env": "OMNI_RELAY_URL",
+      "path": "/api/v1/chaton/chat",
+      "models": [
+        "gpt-4o-mini"
+      ],
+      "connect_timeout": 5,
+      "read_timeout": 30
+    }
+  ]
+}

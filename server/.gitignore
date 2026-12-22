@@ -1,0 +1,29 @@
+# Environment / Secrets
+.env
+*.env
+!*.env.example
+providers.json
+*.key
+*.pem
+
+# Runtime Data & DB
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+*.log
+*.pid
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

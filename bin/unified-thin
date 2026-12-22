@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Unified Hub Thin Client ("Body")
+# Connects local Unified CLI + MCP tools directly to the remote Unified Hub single API.
+# All AI routing, tool-call planning, and upstream LLM keys live on your server!
+
+set -euo pipefail
+
+CONFIG_FILE="${UNIFIED_HUB_CONFIG:-$HOME/.config/unified-hub/config.env}"
+if [ -f "$CONFIG_FILE" ]; then
+  # shellcheck disable=SC1090
+  source "$CONFIG_FILE"
+fi
+
+HUB_URL="${UNIFIED_HUB_URL:-}"
+HUB_KEY="${UNIFIED_HUB_KEY:-}"
+CLI_BIN="${UNIFIED_CLI_BIN:-unified}"
+
+if [ -z "$HUB_URL" ] || [ -z "$HUB_KEY" ]; then
+  echo "Error: UNIFIED_HUB_URL and UNIFIED_HUB_KEY must be set in $CONFIG_FILE" >&2
+  exit 1
+fi
+
+HUB_URL="${HUB_URL%/}"
+
+# Skip loader for non-interactive / flag invocations
+_skip_loader=0
+for _arg in "$@"; do
+  case "$_arg" in
+    -p|--prompt|--version|-v|--help|-h) _skip_loader=1; break ;;
+  esac
+done
+
+_loader_pid=""
+cleanup() {
+  if [ -n "${_loader_pid:-}" ]; then
+    kill "$_loader_pid" 2>/dev/null || true
+    printf '\033[?25h'
+  fi
+}
+trap cleanup EXIT
+
+if [ "$_skip_loader" -eq 0 ] && [ -t 1 ]; then
+  if [ -x "$HOME/.gemini/unified_loader.sh" ]; then
+    "$HOME/.gemini/unified_loader.sh" &
+    _loader_pid=$!
+  fi
+  if ! curl -sf --max-time 4 "${HUB_URL}/health" >/dev/null 2>&1; then
+    echo "Warning: Unified Hub (${HUB_URL}) is currently unreachable." >&2
+  fi
+fi
+
+# Resolve real binary path to avoid recursion if aliased as 'unified'
+REAL_BIN="$(command -v "$CLI_BIN" 2>/dev/null || true)"
+if [ -z "$REAL_BIN" ]; then
+  REAL_BIN="$(command -v gemini 2>/dev/null || true)"
+fi
+if [ -z "$REAL_BIN" ]; then
+  echo "Error: CLI binary '$CLI_BIN' (or 'gemini') not found in PATH." >&2
+  exit 1
+fi
+
+env \
+  GOOGLE_GEMINI_BASE_URL="$HUB_URL" \
+  GEMINI_API_KEY="$HUB_KEY" \
+  UNIFIED_LOADER_PID="${_loader_pid:-}" \
+  "$REAL_BIN" "$@"

@@ -1,0 +1,110 @@
+{
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key"
+    }
+  },
+  "mcpServers": {
+    "omni": {
+      "command": "python3",
+      "args": [
+        "/sdcard/termux/cliviperp/omni_mcp_server.py"
+      ],
+      "env": {
+        "SERPER_API_KEY": "YOUR_SERPER_API_KEY",
+        "TAVILY_API_KEY": "YOUR_TAVILY_API_KEY"
+      }
+    },
+    "email": {
+      "command": "python3",
+      "args": [
+        "/data/data/com.termux/files/home/.gemini/mcp-servers/email_mcp_server.py"
+      ],
+      "env": {
+        "SMTP_HOST": "smtp.gmail.com",
+        "SMTP_PORT": "465",
+        "SMTP_USER": "YOUR_SMTP_USER",
+        "SMTP_PASS": "YOUR_SMTP_PASS",
+        "SMTP_FROM": "YOUR_SMTP_FROM"
+      }
+    },
+    "browser": {
+      "command": "python3",
+      "args": [
+        "/data/data/com.termux/files/home/.gemini/mcp-servers/browser_mcp_server.py"
+      ],
+      "env": {
+        "BROWSER_HEADLESS": "1"
+      }
+    },
+    "tasks": {
+      "command": "python3",
+      "args": [
+        "/data/data/com.termux/files/home/.gemini/mcp-servers/task_manager_mcp_server.py"
+      ]
+    }
+  },
+  "tools": {
+    "truncateToolOutputThreshold": 10000
+  },
+  "model": {
+    "compressionThreshold": 0.08,
+    "summarizeToolOutput": {
+      "run_shell_command": {
+        "tokenBudget": 1500
+      }
+    }
+  },
+  "hooks": {
+    "AfterTool": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "name": "memory-after-tool",
+            "type": "command",
+            "command": "python3 /data/data/com.termux/files/home/.gemini/hooks/memory_hook.py",
+            "timeout": 10000,
+            "description": "Track turn tools, edited files, and archive >4KB tool outputs."
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "memory-after-agent",
+            "type": "command",
+            "command": "python3 /data/data/com.termux/files/home/.gemini/hooks/memory_hook.py",
+            "timeout": 10000,
+            "description": "Save full turn markdown and append rich summary to summary_index.jsonl."
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "memory-before-agent",
+            "type": "command",
+            "command": "python3 /data/data/com.termux/files/home/.gemini/hooks/memory_hook.py",
+            "timeout": 10000,
+            "description": "Inject compact session summary index (<=2KB) for on-demand read_file recall."
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "includeDirectories": [
+      "/data/data/com.termux/files/home/.gemini/memory"
+    ],
+    "loadMemoryFromIncludeDirectories": false
+  },
+  "ui": {
+    "useAlternateBuffer": true,
+    "incrementalRendering": true
+  }
+}

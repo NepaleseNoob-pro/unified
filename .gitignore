@@ -1,28 +1,45 @@
-# Unencrypted Source Code Protection (STRICT PRIVATE FILE)
-unified_agent_raw.py
-build_protected.py
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
 
-# Sensitive API Credentials
+# Secrets & local config (NEVER commit!)
+.env
+*.env
+!*.env.example
+providers.json
+config.env
+settings.json
+!settings.example.json
 api.json
 apis.txt
-*.env
-.env*
 api_locks.json
 quota_usage.json
-groq_api.txt
-agnes_api.txt
+gemini-credentials.json
+google_accounts.json
+gemini_unfiltered_session.json
+unfiltered_session.json
+*.key
+*.pem
 
-# Byte-compiled / Optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Agent Histories & Plans
-histories/
-plans/
-
-# Logs & Temporary Data
+# Databases, logs, backups
+*.db
+*.sqlite
+*.sqlite3
 *.log
-temp/
-scratch/
+*.pid
+*.mtime
+*.bak
+*.bak.*
+data/
+
+# OS / Android
 .DS_Store
+Thumbs.db
+bundle/rg-android-arm64
+
+# Personal private profile skill (do not publish to public repo)
+skills/job-apply-and-profile/

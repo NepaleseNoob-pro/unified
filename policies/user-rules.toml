@@ -1,0 +1,67 @@
+# User Policy Rules (Tier 4: 4 + priority/1000)
+# Auto-allow normal tools without prompts; prompt ONLY on sensitive/destructive operations.
+
+# 1. Replace deprecated tools.exclude in settings.json (use omni_web_search instead)
+[[rule]]
+toolName = "google_web_search"
+decision = "deny"
+priority = 500
+denyMessage = "Use omni_web_search instead of google_web_search."
+
+# 2. Auto-allow all MCP tools by default (omni, browser, email read/search/scan, tasks)
+[[rule]]
+mcpName = "*"
+toolName = "*"
+decision = "allow"
+priority = 100
+modes = ["default", "autoEdit", "yolo"]
+
+# 3. Auto-allow built-in edit, fetch, skill, and normal shell commands without asking
+[[rule]]
+toolName = ["write_file", "replace", "web_fetch", "activate_skill"]
+decision = "allow"
+priority = 100
+modes = ["default", "autoEdit", "yolo"]
+
+[[rule]]
+toolName = "run_shell_command"
+decision = "allow"
+priority = 100
+allowRedirection = true
+modes = ["default", "autoEdit", "yolo"]
+
+# 4. ALWAYS ask user permission for sensitive/destructive shell commands (all modes)
+[[rule]]
+toolName = "run_shell_command"
+commandRegex = '.*\b(rm|RM|rmdir|unlink|shred|del|DEL|delete|DELETE|lock|LOCK|flock|chmod|chown|chattr|mkfs|fdisk|truncate|kill|pkill|killall|reboot|shutdown|passwd|sudo|su)\b'
+decision = "ask_user"
+priority = 500
+
+[[rule]]
+toolName = "run_shell_command"
+commandRegex = '.*\b(find\s+.*(-delete|-exec\s+rm)|dd\s+if=|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
+decision = "ask_user"
+priority = 500
+
+# 4b. Mirror destructive command guards on tasks MCP run_command using argsPattern
+# Note: unified-cli allows commandRegex ONLY on toolName = "run_shell_command",
+# and its isSafeRegExp check rejects non-capturing groups like (?:...)* as nested quantifiers.
+[[rule]]
+toolName = "mcp_tasks_run_command"
+argsPattern = '"command":".*\b(rm|RM|rmdir|unlink|shred|del|DEL|delete|DELETE|lock|LOCK|flock|chmod|chown|chattr|mkfs|fdisk|truncate|kill|pkill|killall|reboot|shutdown|passwd|sudo|su)\b'
+decision = "ask_user"
+priority = 500
+
+[[rule]]
+toolName = "mcp_tasks_run_command"
+argsPattern = '"command":".*\b(find\s+.*(-delete|-exec\s+rm)|dd\s+if=|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
+decision = "ask_user"
+priority = 500
+
+# 5. ALWAYS ask user permission before sending or deleting emails (all modes, incl. yolo)
+# Note: omit mcpName because unified-cli sets runtime _serverName to "mcp_email";
+# using full mcp_email_* toolName matches both ruleMatches and validateToolName.
+[[rule]]
+toolName = ["mcp_email_send_email", "mcp_email_trash_emails", "mcp_email_delete_emails_permanently"]
+decision = "ask_user"
+priority = 500
