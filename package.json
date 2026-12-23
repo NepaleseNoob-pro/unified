@@ -1,6 +1,6 @@
 {
-  "name": "unified-cli",
-  "version": "0.46.0-termux",
+  "name": "@rupeshmahato/unified",
+  "version": "2.0.0",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -59,15 +59,13 @@
     "format": "prettier --experimental-cli --write .",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -b evals/tsconfig.json integration-tests/tsconfig.json memory-tests/tsconfig.json",
     "preflight": "npm run clean && npm ci && npm run format && npm run build && npm run lint:ci && npm run typecheck && npm run test:ci",
-    "prepare": "node scripts/prepare-termux.cjs",
     "prepare:package": "node scripts/prepare-package.js",
     "release:version": "node scripts/version.js",
     "telemetry": "node scripts/telemetry.js",
     "check:lockfile": "node scripts/check-lockfile.js",
     "clean": "node scripts/clean.js",
     "pre-commit": "node scripts/pre-commit.js",
-    "postinstall": "node scripts/postinstall.cjs || true",
-    "prepublishOnly": "npm run build && npm run bundle"
+    "postinstall": "node scripts/postinstall.cjs || true"
   },
   "overrides": {
     "ink": "npm:@jrichman/ink@6.6.9",
@@ -81,10 +79,16 @@
     "cross-spawn": "^7.0.6"
   },
   "bin": {
-    "unified": "bundle/gemini.js"
+    "unified": "bundle/gemini.js",
+    "unified-thin": "bin/unified-thin"
   },
   "files": [
     "bundle/",
+    "bin/",
+    "config/",
+    "hooks/",
+    "policies/",
+    "mcp-servers/",
     "scripts/postinstall.cjs",
     "README.md",
     "LICENSE"
@@ -170,7 +174,7 @@
       "prettier --write"
     ]
   },
-  "description": "Unified Agent CLI \u2014 custom autonomous terminal AI agent by Rupesh Kumar Mahato",
+  "description": "Unified AI CLI \u2014 autonomous terminal agent powered by a central multi-brain server (Unified Hub v2)",
   "homepage": "https://github.com/NepaleseNoob-pro/unified#readme",
   "author": "Rupesh Kumar Mahato (+9779809642422)",
   "bugs": {

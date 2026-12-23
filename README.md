@@ -27,6 +27,12 @@ All AI inference, authentication, quota enforcement, and billing happen **strict
 
 ## 1. Installation Steps (Termux / Linux)
 
+### Quick Install via npm (Recommended)
+```bash
+npm install -g @rupeshmahato/unified
+```
+
+### Or Install from GitHub Source
 ```bash
 # 1. Clone repo & install Node dependencies
 git clone https://github.com/NepaleseNoob-pro/unified.git
