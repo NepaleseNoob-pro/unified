@@ -27,7 +27,12 @@ All AI inference, authentication, quota enforcement, and billing happen **strict
 
 ## 1. Installation Steps (Termux / Linux)
 
-### Quick Install via npm (Recommended)
+### One-Line Install (Fastest)
+```bash
+curl -fsSL https://raw.githubusercontent.com/NepaleseNoob-pro/unified/main/install.sh | bash
+```
+
+### Quick Install via npm
 ```bash
 npm install -g @rupeshmahato/unified
 ```
