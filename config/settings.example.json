@@ -48,7 +48,7 @@
     "truncateToolOutputThreshold": 10000
   },
   "model": {
-    "compressionThreshold": 0.08,
+    "compressionThreshold": 0.6,
     "summarizeToolOutput": {
       "run_shell_command": {
         "tokenBudget": 1500
@@ -105,6 +105,6 @@
   },
   "ui": {
     "useAlternateBuffer": false,
-    "incrementalRendering": true
+    "incrementalRendering": false
   }
 }

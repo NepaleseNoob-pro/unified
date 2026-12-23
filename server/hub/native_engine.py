@@ -18,6 +18,7 @@ refusal-fallback guards run identically on every model.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import threading
 import time
@@ -115,16 +116,62 @@ def _ordered_keys(pool_name: str, keys: list[str]) -> list[str]:
     return keys[start:] + keys[:start]
 
 
-def _cooldown_for_status(provider: str, key: str, model: str, status_code: int) -> bool:
-    """Apply smart cooldowns. Return True if the key itself is dead (skip remaining models)."""
+def _parse_retry_after_seconds(response: Any, default_s: float = 90.0) -> tuple[float, str]:
+    """Parse exact hold duration from HTTP Retry-After header or JSON body (retryDelay / PerDay)."""
+    if response is None:
+        return default_s, "default"
+    headers = getattr(response, "headers", None) or {}
+    ra = headers.get("Retry-After") or headers.get("retry-after")
+    if ra:
+        ra_s = str(ra).strip()
+        try:
+            secs = float(ra_s)
+            if secs > 0:
+                return min(max(secs + 2.0, 15.0), 21600.0), f"Retry-After={ra_s}"
+        except ValueError:
+            pass
+    text = ""
+    try:
+        text = str(getattr(response, "text", "") or "")
+    except Exception:
+        pass
+    low = text.lower()
+    # Daily / RPD quota exhaustion -> hold for 6 hours instead of hammering every 90s!
+    if any(tok in low for tok in ("perday", "per day", "per_day", "requests_per_day", "daily quota", "insufficient_quota", "pre-consume quota")):
+        return 21600.0, "daily/quota-exhausted"
+    # Google JSON error: "retryDelay": "42s" or "42.5s"
+    m = re.search(r'"retryDelay"\s*:\s*"([0-9]+(?:\.[0-9]+)?)s"', text)
+    if m:
+        secs = float(m.group(1))
+        return min(max(secs + 2.0, 15.0), 21600.0), f"retryDelay={m.group(1)}s"
+    # Text hint: "Please retry in 54.1s" or "try again in 1m 20s"
+    m2 = re.search(r'retry in\s+([0-9]+(?:\.[0-9]+)?)s', low)
+    if m2:
+        secs = float(m2.group(1))
+        return min(max(secs + 2.0, 15.0), 21600.0), f"retry-in={m2.group(1)}s"
+    m3 = re.search(r'try again in\s+(?:(\d+)m)?\s*([0-9]+(?:\.[0-9]+)?)?s?', low)
+    if m3 and (m3.group(1) or m3.group(2)):
+        mins = float(m3.group(1) or 0)
+        secs = float(m3.group(2) or 0)
+        total = mins * 60.0 + secs
+        if total > 0:
+            return min(max(total + 2.0, 15.0), 21600.0), f"try-again={int(total)}s"
+    return default_s, "default"
+
+
+def _cooldown_for_status(provider: str, key: str, model: str, status_code: int, response: Any = None) -> bool:
+    """Apply smart cooldowns honoring exact server Retry-After / retryDelay / PerDay hints."""
     if status_code in (401, 403):
-        _cooldown(f"{provider}:key:{key}", 21600.0)  # 6h for dead/forbidden keys
+        _cooldown(f"{provider}:key:{key}", 21600.0)  # 6h for dead/forbidden/zero-balance keys
+        print(f"[native] HOLD {provider}:key={key[:8]}... 21600s (HTTP {status_code})", file=sys.stderr, flush=True)
         return True
     if status_code == 404:
         _cooldown(f"{provider}:model:{model}", 3600.0)
         return False
     if status_code == 429:
-        _cooldown(f"{provider}:km:{key}:{model}", 90.0)
+        wait_s, reason = _parse_retry_after_seconds(response, default_s=90.0)
+        _cooldown(f"{provider}:km:{key}:{model}", wait_s)
+        print(f"[native] HOLD {provider}:{model} key={key[:8]}... {int(wait_s)}s (HTTP 429 {reason})", file=sys.stderr, flush=True)
         return False
     if status_code in (500, 502, 503, 504):
         _cooldown(f"{provider}:km:{key}:{model}", 45.0)
@@ -548,7 +595,7 @@ def _call_gemini_native(
             dt = round(time.time() - t0, 2)
             if r.status_code != 200:
                 print(f"[native] gemini:{model} HTTP {r.status_code} ({dt}s) key={key[:8]}...", file=sys.stderr, flush=True)
-                _cooldown_for_status("gemini", key, model, r.status_code)
+                _cooldown_for_status("gemini", key, model, r.status_code, response=r)
                 if r.status_code == 400 and "tools" in r.text.lower():
                     # Schema issue — avoid hammering same model
                     break
@@ -668,7 +715,7 @@ def _call_openai_compat_native(
             dt = round(time.time() - t0, 2)
             if r.status_code != 200:
                 print(f"[native] {provider}:{model} HTTP {r.status_code} ({dt}s) {r.text[:120]!r}", file=sys.stderr, flush=True)
-                _cooldown_for_status(provider, key, model, r.status_code)
+                _cooldown_for_status(provider, key, model, r.status_code, response=r)
                 if r.status_code in (400, 413):
                     # Payload/schema rejected — don't hammer other keys with same body
                     break
