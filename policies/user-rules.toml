@@ -30,36 +30,36 @@ priority = 100
 allowRedirection = true
 modes = ["default", "autoEdit", "yolo"]
 
-# 4. ALWAYS ask user permission for sensitive/destructive shell commands (all modes)
+# 4. Ask user permission ONLY for genuinely dangerous/destructive shell commands (NOT normal build rm/chmod!)
 [[rule]]
 toolName = "run_shell_command"
-commandRegex = '.*\b(rm|RM|rmdir|unlink|shred|del|DEL|delete|DELETE|lock|LOCK|flock|chmod|chown|chattr|mkfs|fdisk|truncate|kill|pkill|killall|reboot|shutdown|passwd|sudo|su)\b'
+commandRegex = '.*\b(rm\s+-[a-z]*r[a-z]*f?\s+(/|/sdcard/?$|/storage/emulated/0/?$|~/?$|\$HOME/?$)|mkfs|fdisk|dd\s+if=|reboot|shutdown|passwd|sudo|su)\b'
 decision = "ask_user"
 priority = 500
 
 [[rule]]
 toolName = "run_shell_command"
-commandRegex = '.*\b(find\s+.*(-delete|-exec\s+rm)|dd\s+if=|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
+commandRegex = '.*\b(find\s+.*(-delete|-exec\s+rm)|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
 decision = "ask_user"
 priority = 500
 
 # 4b. Mirror destructive command guards on tasks MCP run_command using argsPattern
-# Note: unified-cli allows commandRegex ONLY on toolName = "run_shell_command",
+# Note: gemini-cli-termux allows commandRegex ONLY on toolName = "run_shell_command",
 # and its isSafeRegExp check rejects non-capturing groups like (?:...)* as nested quantifiers.
 [[rule]]
 toolName = "mcp_tasks_run_command"
-argsPattern = '"command":".*\b(rm|RM|rmdir|unlink|shred|del|DEL|delete|DELETE|lock|LOCK|flock|chmod|chown|chattr|mkfs|fdisk|truncate|kill|pkill|killall|reboot|shutdown|passwd|sudo|su)\b'
+argsPattern = '"command":".*\b(rm\s+-[a-z]*r[a-z]*f?\s+(/|/sdcard/?$|/storage/emulated/0/?$|~/?$|\$HOME/?$)|mkfs|fdisk|dd\s+if=|reboot|shutdown|passwd|sudo|su)\b'
 decision = "ask_user"
 priority = 500
 
 [[rule]]
 toolName = "mcp_tasks_run_command"
-argsPattern = '"command":".*\b(find\s+.*(-delete|-exec\s+rm)|dd\s+if=|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
+argsPattern = '"command":".*\b(find\s+.*(-delete|-exec\s+rm)|git\s+(push\s+--force|push\s+-f|reset\s+--hard|clean\s+-[a-z]*f))'
 decision = "ask_user"
 priority = 500
 
 # 5. ALWAYS ask user permission before sending or deleting emails (all modes, incl. yolo)
-# Note: omit mcpName because unified-cli sets runtime _serverName to "mcp_email";
+# Note: omit mcpName because gemini-cli-termux sets runtime _serverName to "mcp_email";
 # using full mcp_email_* toolName matches both ruleMatches and validateToolName.
 [[rule]]
 toolName = ["mcp_email_send_email", "mcp_email_trash_emails", "mcp_email_delete_emails_permanently"]

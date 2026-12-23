@@ -175,6 +175,6 @@ def load_settings(env_path: Path | None = None) -> Settings:
         max_total_chars=_parse_int(os.environ.get("HUB_MAX_TOTAL_CHARS"), 380000),
         max_turn_chars=_parse_int(os.environ.get("HUB_MAX_TURN_CHARS"), 120000),
         max_sys_chars=_parse_int(os.environ.get("HUB_MAX_SYS_CHARS"), 8000),
-        max_searches_per_turn=_parse_int(os.environ.get("HUB_MAX_SEARCHES_PER_TURN"), 2),
+        max_searches_per_turn=_parse_int(os.environ.get("HUB_MAX_SEARCHES_PER_TURN"), 0),
         providers=_load_providers(providers_file),
     )

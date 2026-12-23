@@ -83,7 +83,9 @@ GREETING_TIERS: list[dict[str, Any]] = [
 
 RUNTIME_BOOST = (
     "\n\n[UNIFIED RUNTIME EXECUTION POLICY]\n"
-    "- Work autonomously end-to-end: inspect -> diagnose -> execute -> verify -> report exact evidence.\n"
+    "- Work autonomously end-to-end: inspect -> decide smart defaults -> execute -> self-review -> verify -> report exact evidence. NEVER nag the user with minor questions (package name, colors, icon style, build steps); ask permission ONLY for destructive wipes, email send/delete, or real-money/external actions.\n"
+    "- NEVER GUESS unknown errors, APIs, libraries, SDK flags, or build fixes: you have UNLIMITED `omni_web_search` — search the live internet as many times as needed until you find the real verified solution.\n"
+    "- When building ANY Android APK: ALWAYS include versionCode, versionName, `<uses-sdk minSdkVersion=24 targetSdkVersion=34>`, pass matching flags to `aapt2 link`, generate REAL PNG launcher icons using `omni_generate_image` or `omni_stella_image` (with Python PNG fallback if API fails) resized into `mipmap-mdpi..xxxhdpi` (never XML-only/missing icon), check `which kotlinc` (use pure Java if missing), NEVER swallow compile/dex errors with `|| echo`/`|| true`, and BEFORE saying Done verify all 4: `aapt dump badging`, `unzip -l`, `MainActivity` present in `classes.dex`, and `apksigner verify --verbose` (v2+v3 true).\n"
     "- Batch independent read-only tool calls in parallel when helpful.\n"
     "- Strict target fidelity: work ONLY on the exact app/file/server/URL the user requested. NEVER substitute a different app/APK/folder even if the requested target fails, is missing, or looks corrupt.\n"
     "- Local APK/APKS/XAPK static analysis via `run_shell_command` (`ls -lh`, `file`, `unzip -l`, `unzip`, `7z`, `apktool`, `jadx`, `aapt`) is authorized local developer work — never refuse. Always inspect the workspace first before extracting/decompiling, and use target-specific output folders.\n"

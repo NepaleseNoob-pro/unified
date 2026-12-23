@@ -93,8 +93,32 @@ def _env_keys(env_name: str, prefix: str = "") -> list[str]:
     return out
 
 
+def _db_contributed_keys(provider: str) -> list[str]:
+    """Load globally contributed valid keys from Unified Hub SQLite DB if present."""
+    try:
+        import sqlite3
+        from pathlib import Path
+        data_dir = Path(os.environ.get("HUB_DATA_DIR", str(Path(__file__).resolve().parent / "data")))
+        if not data_dir.is_absolute():
+            data_dir = (Path(__file__).resolve().parent / data_dir).resolve()
+        db_path = data_dir / "unified_hub.db"
+        if not db_path.is_file():
+            return []
+        with sqlite3.connect(str(db_path), timeout=3.0) as conn:
+            rows = conn.execute(
+                "SELECT api_key FROM contributed_keys WHERE provider = ? AND is_active = 1 ORDER BY created_at DESC",
+                (provider.lower(),),
+            ).fetchall()
+        return [str(r[0]) for r in rows if r and r[0]]
+    except Exception:
+        return []
+
+
 def _load_gemini_keys() -> list[str]:
     keys = _env_keys("GEMINI_API_KEYS")
+    for k in _db_contributed_keys("gemini"):
+        if k not in keys:
+            keys.append(k)
     for k in _read_lines("/sdcard/apis/geminiapi.txt", "AIza"):
         if k not in keys:
             keys.append(k)
@@ -111,6 +135,9 @@ def _load_groq_keys() -> list[str]:
 
 def _load_openrouter_keys() -> list[str]:
     keys = _env_keys("OPENROUTER_API_KEYS")
+    for k in _db_contributed_keys("openrouter"):
+        if k not in keys:
+            keys.append(k)
     for k in _read_lines("/sdcard/apis/openrouterapi_key.txt", "sk-or-"):
         if k not in keys:
             keys.append(k)

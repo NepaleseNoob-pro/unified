@@ -10518,7 +10518,31 @@ var AppHeader = ({ version, showDetails = true }) => {
         isWarning: bannerData.warningText !== ""
       }
     ),
-    !(settings.merged.ui.hideTips || config.getScreenReader()) && showTips && /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Tips, { config })
+    !(settings.merged.ui.hideTips || config.getScreenReader()) && showTips && /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Tips, { config }),
+    showHeader && /* @__PURE__ */ (0, import_jsx_runtime61.jsxs)(
+      Box_default,
+      {
+        flexDirection: "column",
+        borderStyle: "round",
+        borderColor: theme.border.default,
+        paddingX: 1,
+        marginX: 1,
+        marginBottom: 1,
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { bold: true, color: theme.text.accent, children: "Unified AI — ताकतवर फीचर्स" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.secondary, children: "निर्माता: Rupesh Kumar Mahato • WhatsApp: +9779809642422" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: " " }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ मल्टी-ब्रेन AI इंजन  — सबसे तेज़ व समझदार मॉडल ऑटो-राउटिंग" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ कोडिंग और टर्मिनल   — फाइल बनाओ, एडिट करो, बग फिक्स, कमांड चलाओ" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ ऑटो ब्राउज़र & जॉब्स — वेबसाइट खोलो, फॉर्म भरो, जॉब अप्लाई करो" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ Gmail और वेब रिसर्च — ईमेल पढ़ो/भेजो, लाइव इंटरनेट सर्च करो" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ APK बनाना & कंट्रोल  — ऐप बनाओ, एडिट/साइन करो, एनालिसिस व SSH सर्वर" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: "▸ स्मार्ट मेमोरी       — पुरानी बातचीत याद रखकर तेज़ काम करता है" }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.primary, children: " " }),
+          /* @__PURE__ */ (0, import_jsx_runtime61.jsx)(Text, { color: theme.text.secondary, children: "ऑफर: हर हफ्ते 1M टोकन फ्री • 100 NPR = 5M टोकन • API की दो, +500K/दिन कमाओ" })
+        ]
+      }
+    )
   ] });
 };
 

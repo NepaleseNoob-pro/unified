@@ -1,28 +1,16 @@
 #!/usr/bin/env bash
-# Fast single-line-safe Hinglish attitude loader for Unified CLI
+# Sleek minimalist startup loader with progressive live status for Unified CLI
 
-QUOTES=(
-  "System on ho raha hai... duniya ko dekhne de kaun aaya hai."
-  "Boss mode loading... bakwaas nahi, sirf kaam."
-  "Rupesh ka Unified AI jag raha hai... tayyar ho jao."
-  "Rocket fuel bhar raha hai... 3 second me game over."
-  "Itna attitude server bhi handle nahi kar pa raha..."
-  "Code, dimaag aur swag - sab ek saath boot ho raha hai."
-  "Engine garam ho raha hai... ab sirf dhamaka hoga."
-  "High IQ loading... normal log thoda wait karein."
-  "Ab scene badlega... Unified entry maar raha hai."
-  "Shortcut nahi, seedha domination boot ho raha hai."
-  "Chhote dimaag hang honge... bada engine start ho raha hai."
-  "Copy-paste nahi, original firepower load ho rahi hai."
-  "Speed, style aur precision - teeno full throttle pe hain."
-  "Aaj sirf results bolenge... noise off, Unified on."
-  "Termux ka asli raja jaag gaya... commands ready rakho."
-  "Jo kal impossible tha, wo aaj 10 second me done hoga."
+STAGES=(
+  "Connecting to Unified Hub..."
+  "Verifying session & quota..."
+  "Initializing multi-brain router..."
+  "Loading local MCP tools..."
+  "Syncing workspace context..."
+  "Engine ready — starting CLI..."
 )
 
-idx=$(( RANDOM % ${#QUOTES[@]} ))
-msg="${QUOTES[$idx]}"
-msg_len=${#msg}
+SPINNER=( "⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏" )
 
 get_cols() {
   local c=""
@@ -33,7 +21,7 @@ get_cols() {
     c=$(tput cols 2>/dev/null || echo "${COLUMNS:-50}")
   fi
   [[ "$c" =~ ^[0-9]+$ ]] || c=50
-  (( c < 20 )) && c=20
+  (( c < 24 )) && c=24
   printf '%s' "$c"
 }
 
@@ -44,59 +32,48 @@ cleanup() {
 }
 trap cleanup TERM INT EXIT
 
-# Disable auto-wrap + hide cursor so narrow Termux screens never wrap & repeat lines
+# Disable auto-wrap + hide cursor for crisp zero-flicker rendering
 printf '\033[?7l\033[?25l'
 
-# Safety cap ~10s (180 frames * 0.06s)
 steps=180
+stage_count=${#STAGES[@]}
 for (( i=0; i<steps; i++ )); do
   cols=$(get_cols)
-  max_msg=$(( cols - 2 ))
-  max_bar=$(( cols - 4 ))
-  (( max_bar > 36 )) && max_bar=36
-  (( max_bar < 8 )) && max_bar=8
+  rail_len=$(( cols - 2 ))
+  (( rail_len > 42 )) && rail_len=42
+  (( rail_len < 12 )) && rail_len=12
 
-  # Progress fill sweeps smoothly left -> right
-  fill=$(( (i * 2) % (max_bar + 1) ))
-  bar=""
-  for (( b=0; b<max_bar; b++ )); do
-    if (( b < fill )); then
-      bar+="█"
-    elif (( b == fill )); then
-      bar+="▓"
+  sp="${SPINNER[$(( i % ${#SPINNER[@]} ))]}"
+
+  # Progress through boot stages (~0.9s each)
+  stage_idx=$(( i / 15 ))
+  (( stage_idx >= stage_count )) && stage_idx=$(( stage_count - 1 ))
+  msg="${STAGES[$stage_idx]}"
+
+  # Smooth sliding shimmer beam on a hairline rail (─ / ━)
+  beam_pos=$(( i % (rail_len + 6) - 3 ))
+  rail=""
+  for (( b=0; b<rail_len; b++ )); do
+    dist=$(( b - beam_pos ))
+    (( dist < 0 )) && dist=$(( -dist ))
+    if (( dist == 0 )); then
+      rail+='\033[38;5;51m━\033[0m'
+    elif (( dist == 1 )); then
+      rail+='\033[38;5;141m━\033[0m'
+    elif (( dist == 2 )); then
+      rail+='\033[38;5;61m─\033[0m'
     else
-      bar+="░"
+      rail+='\033[38;5;238m─\033[0m'
     fi
   done
 
-  # Fit quote strictly within max_msg: marquee-scroll if narrower, bounce-pad if wider
-  if (( msg_len > max_msg )); then
-    pad=""
-    scroll="${msg}   ${msg}"
-    offset=$(( i % (msg_len + 3) ))
-    shown="${scroll:offset:max_msg}"
-  else
-    shown="$msg"
-    max_pad=$(( max_msg - msg_len ))
-    if (( max_pad > 0 )); then
-      pad_n=$(( i % (max_pad + 1) ))
-      pad=$(printf '%*s' "$pad_n" '')
-    else
-      pad=""
-    fi
-  fi
+  max_msg=$(( cols - 16 ))
+  (( max_msg < 6 )) && max_msg=6
+  shown="${msg:0:max_msg}"
 
-  # Alternate vivid cyan/magenta/yellow accent on the bar
-  c=$(( (i / 4) % 3 ))
-  if (( c == 0 )); then
-    col='\033[38;5;51m'
-  elif (( c == 1 )); then
-    col='\033[38;5;141m'
-  else
-    col='\033[38;5;213m'
-  fi
-
-  # Render on strictly 2 non-wrapping lines and return cursor to line 1
-  printf '\r\033[2K%s\033[1;33m%s\033[0m\n\r\033[2K%b[%s]\033[0m\033[1A' "$pad" "$shown" "$col" "$bar"
+  # Line 1: ◆ Unified  ⠋ [stage/total] Status message
+  # Line 2: subtle sliding cyan/violet hairline rail
+  printf '\r\033[2K\033[1;38;5;51m◆\033[0m \033[1;38;5;255mUnified\033[0m \033[38;5;141m%s\033[0m \033[38;5;242m[%d/%d]\033[0m \033[38;5;250m%s\033[0m\n\r\033[2K%b\033[1A' \
+    "$sp" "$(( stage_idx + 1 ))" "$stage_count" "$shown" "$rail"
   sleep 0.06
 done

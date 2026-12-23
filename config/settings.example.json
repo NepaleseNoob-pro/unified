@@ -104,7 +104,7 @@
     "loadMemoryFromIncludeDirectories": false
   },
   "ui": {
-    "useAlternateBuffer": true,
+    "useAlternateBuffer": false,
     "incrementalRendering": true
   }
 }

@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
+from collections import defaultdict, deque
 import json
+import os
 import re
+import threading
 import time
 import uuid
 from typing import Any
 
+import requests
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
 from . import native_engine
-from .auth import KeyStore, extract_api_key, verify_admin_secret
+from .auth import (
+    BONUS_TOKENS_PER_KEY_DAY,
+    DEFAULT_FREE_TOKENS,
+    NPR_PER_5M_TOKENS,
+    KeyStore,
+    extract_api_key,
+    verify_admin_secret,
+)
 from .config import load_settings
 from .prompt_engine import (
     build_gemini_prompt,
@@ -45,9 +56,136 @@ app = FastAPI(
 
 class CreateKeyRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    plan: str = Field(default="standard", max_length=40)
+    plan: str = Field(default="free", max_length=40)
     daily_request_limit: int = Field(default=0, ge=0)
     daily_char_limit: int = Field(default=0, ge=0)
+    free_tokens: int = Field(default=DEFAULT_FREE_TOKENS, ge=0)
+    paid_tokens: int = Field(default=0, ge=0)
+
+
+class TopupRequest(BaseModel):
+    amount_npr: float = Field(default=0.0, ge=0.0)
+    tokens: int = Field(default=0, ge=0)
+    note: str = Field(default="", max_length=200)
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=160)
+    password: str = Field(..., min_length=8, max_length=128)
+    name: str = Field(default="", max_length=100)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=160)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class ContributeKeyRequest(BaseModel):
+    provider: str = Field(..., pattern="^(gemini|openrouter)$")
+    api_key: str = Field(..., min_length=12, max_length=256)
+    source_email: str = Field(..., min_length=5, max_length=160)
+
+
+# Sliding-window per-IP rate limiter for auth endpoints (anti brute-force)
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _check_rate_limit(request: Request, bucket: str, max_hits: int = 12, window_s: int = 60) -> None:
+    ip = (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[0].strip()
+    key = f"{bucket}:{ip}"
+    now = time.monotonic()
+    with _RATE_LOCK:
+        dq = _RATE_BUCKETS[key]
+        while dq and now - dq[0] > window_s:
+            dq.popleft()
+        if len(dq) >= max_hits:
+            raise HTTPException(status_code=429, detail=f"Too many requests. Wait {window_s}s and retry.")
+        dq.append(now)
+
+
+def _require_user(
+    authorization: str | None = Header(default=None),
+    x_session_token: str | None = Header(default=None),
+) -> dict[str, Any]:
+    tok = x_session_token or ""
+    if not tok and authorization:
+        parts = authorization.strip().split(" ", 1)
+        tok = parts[1].strip() if len(parts) == 2 and parts[0].lower() == "bearer" else authorization.strip()
+    user = store.verify_session(tok)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid or expired session token. Please login.")
+    return user
+
+
+def _validate_external_key_live(provider: str, raw_key: str) -> tuple[bool, str, str]:
+    """Validate key by running a real generation call. Returns (ok, verified_model, error_msg)."""
+    prov = provider.strip().lower()
+    key = raw_key.strip()
+    if prov == "gemini":
+        # Prefer gemini-3.7-flash as requested; fall back to gemini-2.5-flash if 3.7 returns 404
+        for mod in ("gemini-3.7-flash", "gemini-2.5-flash"):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent"
+            try:
+                r = requests.post(
+                    url,
+                    params={"key": key},
+                    json={"contents": [{"parts": [{"text": "Reply with just OK"}]}]},
+                    timeout=18,
+                )
+            except Exception as e:
+                return False, "", f"Network error validating Gemini key: {e}"
+            if r.status_code == 200:
+                try:
+                    data = r.json()
+                    txt = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", "")
+                    if str(txt).strip():
+                        return True, mod, ""
+                except Exception:
+                    pass
+                return False, "", "Gemini key returned empty response."
+            if r.status_code == 404:
+                continue
+            return False, "", f"Gemini key rejected (HTTP {r.status_code}): {r.text[:160]}"
+        return False, "", "Gemini validation model unavailable for this key."
+    if prov == "openrouter":
+        try:
+            r = requests.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={
+                    "model": "openrouter/free",
+                    "messages": [{"role": "user", "content": "Reply with just OK"}],
+                    "max_tokens": 8,
+                },
+                timeout=18,
+            )
+        except Exception as e:
+            return False, "", f"Network error validating OpenRouter key: {e}"
+        if r.status_code == 200:
+            try:
+                data = r.json()
+                txt = ((data.get("choices") or [{}])[0].get("message") or {}).get("content", "")
+                if str(txt).strip():
+                    return True, "openrouter/free", ""
+            except Exception:
+                pass
+            return False, "", "OpenRouter key returned empty response."
+        return False, "", f"OpenRouter key rejected (HTTP {r.status_code}): {r.text[:160]}"
+    return False, "", "Unsupported provider."
+
+
+PAYMENT_INFO = {
+    "free_tier_tokens": DEFAULT_FREE_TOKENS,
+    "free_tier_reset": "Every week (1,000,000 free tokens refreshed weekly)",
+    "paid_rate": f"{NPR_PER_5M_TOKENS} NPR per 5,000,000 tokens",
+    "contribute_bonus": f"+{BONUS_TOKENS_PER_KEY_DAY:,} tokens/day per unique verified Gemini or OpenRouter key",
+    "whatsapp_approval": "+9779809642422",
+    "instructions": (
+        "After payment, you MUST send your payment screenshot on WhatsApp to +9779809642422 "
+        "along with your registered email and key_id for manual approval."
+    ),
+}
 
 
 def _require_tenant(
@@ -64,7 +202,12 @@ def _require_tenant(
         return {"key_id": "admin", "name": "admin", "plan": "unlimited"}
     record, err = store.verify_key(raw)
     if err:
-        code = 429 if "quota" in err.lower() else 401
+        if "token quota exhausted" in err.lower():
+            code = 402
+        elif "quota" in err.lower():
+            code = 429
+        else:
+            code = 401
         raise HTTPException(status_code=code, detail=err)
     return record  # type: ignore[return-value]
 
@@ -93,6 +236,90 @@ def health() -> dict[str, Any]:
         "native": native_engine.get_health_snapshot(),
         "providers": router.public_provider_info(),
     }
+
+
+@app.get("/pricing")
+def pricing() -> dict[str, Any]:
+    return PAYMENT_INFO
+
+
+@app.post("/auth/register")
+def auth_register(body: RegisterRequest, request: Request) -> dict[str, Any]:
+    _check_rate_limit(request, "register", max_hits=6, window_s=300)
+    rec, err = store.register_user(email=body.email, password=body.password, name=body.name)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    return {**rec, "payment": PAYMENT_INFO}
+
+
+@app.post("/auth/login")
+def auth_login(body: LoginRequest, request: Request) -> dict[str, Any]:
+    _check_rate_limit(request, "login", max_hits=10, window_s=60)
+    rec, err = store.login_user(email=body.email, password=body.password)
+    if err:
+        code = 429 if "locked" in err.lower() else 401
+        raise HTTPException(status_code=code, detail=err)
+    return {**rec, "payment": PAYMENT_INFO}
+
+
+@app.get("/auth/me")
+def auth_me(user: dict[str, Any] = Depends(_require_user)) -> dict[str, Any]:
+    bal = store.get_balance(user["key_id"]) or {}
+    contribs = store.list_user_contributions(user["user_id"])
+    return {
+        "user": user,
+        "balance": bal,
+        "contributed_keys": contribs,
+        "payment": PAYMENT_INFO,
+    }
+
+
+@app.post("/auth/contribute-key")
+def auth_contribute_key(
+    body: ContributeKeyRequest,
+    request: Request,
+    user: dict[str, Any] = Depends(_require_user),
+) -> dict[str, Any]:
+    _check_rate_limit(request, "contrib", max_hits=8, window_s=300)
+    prov = body.provider.strip().lower()
+    env_name = "GEMINI_API_KEYS" if prov == "gemini" else "OPENROUTER_API_KEYS"
+    env_keys = {k.strip() for k in os.environ.get(env_name, "").split(",") if k.strip()}
+    err = store.check_contribution_allowed(prov, body.source_email, body.api_key, existing_env_keys=env_keys)
+    if err:
+        raise HTTPException(status_code=409, detail=err)
+    ok, verified_model, val_err = _validate_external_key_live(prov, body.api_key)
+    if not ok:
+        raise HTTPException(status_code=400, detail=val_err)
+    rec, save_err = store.save_contributed_key(
+        user_id=user["user_id"],
+        key_id=user["key_id"],
+        provider=prov,
+        source_email=body.source_email,
+        raw_api_key=body.api_key,
+        verified_model=verified_model,
+    )
+    if save_err:
+        raise HTTPException(status_code=409, detail=save_err)
+    return {
+        "status": "accepted",
+        "message": f"Key verified on {verified_model} and saved globally! +{BONUS_TOKENS_PER_KEY_DAY:,} tokens/day unlocked.",
+        **rec,
+    }
+
+
+@app.get("/v1/balance")
+def tenant_balance(tenant: dict[str, Any] = Depends(_require_tenant)) -> dict[str, Any]:
+    if tenant["key_id"] in ("admin", "anonymous"):
+        return {
+            "key_id": tenant["key_id"],
+            "plan": tenant.get("plan", "unlimited"),
+            "tokens_remaining": -1,
+            "pricing": {"free_tier_tokens": DEFAULT_FREE_TOKENS, "npr_per_5m_tokens": NPR_PER_5M_TOKENS},
+        }
+    bal = store.get_balance(tenant["key_id"])
+    if not bal:
+        raise HTTPException(status_code=404, detail="Key not found")
+    return bal
 
 
 @app.get("/v1/models")
@@ -298,7 +525,8 @@ async def gemini_proxy(
         valid_fcs: list[dict[str, Any]] = []
         text_chunks: list[str] = []
         search_cap_hit = (
-            count_recent_web_searches(contents) >= settings.max_searches_per_turn
+            settings.max_searches_per_turn > 0
+            and count_recent_web_searches(contents) >= settings.max_searches_per_turn
         )
         for p in native_parts:
             if not isinstance(p, dict):
@@ -335,6 +563,13 @@ async def gemini_proxy(
         out_chars = len(json.dumps(out_parts, ensure_ascii=False))
         prov_name = (native_label or "native").split(":", 1)[0]
         mod_name = (native_label or model).split(":", 1)[-1]
+        reported = (native_label or f"{prov_name}/{mod_name}")[:32]
+        usage = native_usage or {
+            "promptTokenCount": max(1, len(prompt) // 4),
+            "candidatesTokenCount": max(1, out_chars // 4),
+            "totalTokenCount": max(2, (len(prompt) + out_chars) // 4),
+        }
+        billed_tokens = int(usage.get("totalTokenCount") or max(2, (len(prompt) + out_chars) // 4))
         store.record_usage(
             tenant["key_id"],
             "/v1beta/models",
@@ -344,13 +579,8 @@ async def gemini_proxy(
             out_chars,
             latency_ms,
             200,
+            tokens=billed_tokens,
         )
-        reported = (native_label or f"{prov_name}/{mod_name}")[:32]
-        usage = native_usage or {
-            "promptTokenCount": max(1, len(prompt) // 4),
-            "candidatesTokenCount": max(1, out_chars // 4),
-            "totalTokenCount": max(2, (len(prompt) + out_chars) // 4),
-        }
         if streaming:
             def _native_gen():
                 if valid_fcs:
@@ -455,7 +685,8 @@ async def gemini_proxy(
                     separators=(",", ":"),
                 )
                 search_cap_hit = (
-                    cand["name"].endswith("web_search")
+                    settings.max_searches_per_turn > 0
+                    and cand["name"].endswith("web_search")
                     and count_recent_web_searches(contents) >= settings.max_searches_per_turn
                 )
                 if fc_key not in executed_keys and not search_cap_hit:
@@ -537,7 +768,17 @@ def admin_create_key(body: CreateKeyRequest, _: bool = Depends(_require_admin)) 
         plan=body.plan,
         daily_request_limit=body.daily_request_limit,
         daily_char_limit=body.daily_char_limit,
+        free_tokens=body.free_tokens,
+        paid_tokens=body.paid_tokens,
     )
+
+
+@app.post("/admin/keys/{key_id}/topup")
+def admin_topup_key(key_id: str, body: TopupRequest, _: bool = Depends(_require_admin)) -> dict[str, Any]:
+    res = store.topup_tokens(key_id, amount_npr=body.amount_npr, tokens=body.tokens, note=body.note)
+    if not res:
+        raise HTTPException(status_code=404, detail="Key not found or invalid topup amount")
+    return res
 
 
 @app.get("/admin/keys")

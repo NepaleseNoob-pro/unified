@@ -2011,7 +2011,7 @@ def proxy(rest):
                     if block_msg:
                         guard_errors.append(block_msg)
                         continue
-                    if str(norm_fc.get("name") or "").endswith("web_search") and n_recent_searches >= 2:
+                    if False and str(norm_fc.get("name") or "").endswith("web_search") and n_recent_searches >= 2:
                         guard_errors.append(
                             f"You already called web_search {n_recent_searches} times. Do NOT search again — open a URL with `web_fetch` or `mcp_browser_browser_navigate`, or answer from results above."
                         )
@@ -2144,7 +2144,7 @@ def proxy(rest):
             if retry_reply:
                 reply = retry_reply
                 fc = _parse_valid_fc(reply, check_dup=False)
-        if fc and str(fc.get("name") or "").endswith("web_search"):
+        if False and fc and str(fc.get("name") or "").endswith("web_search"):
             recent_searches = 0
             for t in reversed(contents):
                 parts_t = t.get("parts") or []
